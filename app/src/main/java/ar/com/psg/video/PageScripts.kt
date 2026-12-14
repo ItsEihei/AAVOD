@@ -1,0 +1,127 @@
+package ar.com.psg.video
+
+private const val MAIN_VIDEO_JS =
+    "(()=>{const a=[...document.querySelectorAll('video')];" +
+        "const vis=v=>{const r=v.getBoundingClientRect();" +
+        "return Math.max(0,Math.min(r.right,innerWidth)-Math.max(r.left,0))*Math.max(0,Math.min(r.bottom,innerHeight)-Math.max(r.top,0))};" +
+        "const best=a.map(v=>({v,k:vis(v)})).sort((x,y)=>y.k-x.k)[0];" +
+        "return a.find(v=>!v.paused&&!v.ended&&vis(v)>0)||(best&&best.k>0?best.v:null)||" +
+        "a.sort((x,y)=>y.clientWidth*y.clientHeight-x.clientWidth*x.clientHeight)[0]||null})()"
+
+private const val QUALITY_JS =
+    "(()=>{const p=document.getElementById('movie_player');if(!p||!p.setPlaybackQualityRange)return;const q=yta.quality();" +
+        "if(q==='auto')p.setPlaybackQualityRange('tiny','highres');else p.setPlaybackQualityRange(q,q)})()"
+internal const val JS_APPLY_QUALITY = "if(/(^|\\.)youtube\\.com\$/.test(location.hostname))$QUALITY_JS"
+
+internal const val PAGE_JS =
+    "(()=>{if(window.__yta)return;window.__yta=1;" +
+        "const P=Document.prototype,H=Object.getOwnPropertyDescriptor(P,'hidden').get," +
+        "V=Object.getOwnPropertyDescriptor(P,'visibilityState').get;" +
+        "Object.defineProperty(document,'hidden',{get(){return yta.flag('background')?false:H.call(this)}});" +
+        "Object.defineProperty(document,'visibilityState',{get(){return yta.flag('background')?'visible':V.call(this)}});" +
+        "window.addEventListener('visibilitychange',e=>{if(yta.flag('background'))e.stopImmediatePropagation()},true);" +
+        "const mv=()=>${MAIN_VIDEO_JS};" +
+        "const meta=()=>{const m=navigator.mediaSession&&navigator.mediaSession.metadata;" +
+        "const og=document.querySelector('meta[property=\"og:image\"]');" +
+        "const t=(m&&m.title)||document.title||'';" +
+        "const art=m&&m.artwork&&m.artwork.length?m.artwork[m.artwork.length-1].src:(og?og.content:'');" +
+        "yta.meta(t,(m&&m.artist)||location.hostname.replace(/^www\\./,''),art)};" +
+        "const yt=/(^|\\.)youtube\\.com\$/.test(location.hostname);" +
+        "if(yt){const s=document.createElement('style');" +
+        "s.textContent='ad-slot-renderer,ytm-promoted-sparkles-web-renderer,ytm-companion-ad-renderer," +
+        "ytm-rich-item-renderer:has(ad-slot-renderer,ytm-promoted-sparkles-web-renderer){display:none!important}';" +
+        "document.head.appendChild(s)}" +
+        "let pl=null,qid=null;setInterval(()=>{" +
+        "const v=mv(),on=!!v&&!v.paused&&!v.ended;" +
+        "if(v&&v.__ys!==v.currentSrc){v.__ys=v.currentSrc;v.__yu=0;v.__fl=0}" +
+        "const fb=/(^|\\.)facebook\\.com\$/.test(location.hostname);" +
+        "if(fb&&on&&!v.__fl){v.__fl=1;console.log('AAVOD fb state muted='+v.muted+' vol='+v.volume+' src='+(v.currentSrc||'').slice(0,30))}" +
+        "if(on&&(v.muted||v.volume===0)&&!v.__yu&&/(^|\\.)(pluto\\.tv|instagram\\.com|facebook\\.com)\$/.test(location.hostname)){" +
+        "v.__yu=1;v.muted=false;v.volume=1;" +
+        "if(fb)setTimeout(()=>console.log('AAVOD fb after muted='+v.muted+' vol='+v.volume),1500)}" +
+        "if(/(^|\\.)tiktok\\.com\$/.test(location.hostname)){const c=[...document.querySelectorAll('[class*=captcha i],[id*=captcha i]')]" +
+        ".find(e=>e.getBoundingClientRect().width>100&&e.getBoundingClientRect().height>60);yta.captcha(!!c)}" +
+        "if(on!==pl){pl=on;yta.playing(on)}" +
+        "if(yt){const p=document.getElementById('movie_player');" +
+        "const vid=p&&p.getVideoData&&p.getVideoData().video_id;if(vid&&vid!==qid){qid=vid;$QUALITY_JS}" +
+        "if(p&&p.classList.contains('ad-showing')){" +
+        "if(v&&v.duration>0&&isFinite(v.duration)&&v.currentTime<v.duration-0.1)v.currentTime=v.duration;" +
+        "document.querySelector('.ytp-skip-ad-button,.ytp-ad-skip-button,.ytp-ad-skip-button-modern')?.click()}}" +
+        "if(v&&v.duration>0){if(on)meta();" +
+        "yta.time(location.hostname,Math.floor(v.currentTime||0),isFinite(v.duration)?Math.floor(v.duration):0,v.playbackRate||1)}},500)})()"
+
+internal const val JS_PLAY = "(v=>{if(v){v.__hold=false;v.play()}})(${MAIN_VIDEO_JS})"
+internal const val JS_PAUSE = "(v=>v&&v.pause())(${MAIN_VIDEO_JS})"
+internal const val JS_TOGGLE =
+    "(v=>{if(!v)return;" +
+        "if(/(^|\\.)pluto\\.tv\$/.test(location.hostname)){" +
+        "console.log('AAVOD pluto paused='+v.paused+' buttons='+JSON.stringify([...document.querySelectorAll('button,[role=button],a')]" +
+        ".map(b=>(b.getAttribute('aria-label')||b.title||b.textContent||'').trim().slice(0,30)).filter(Boolean).slice(0,40)));" +
+        "if(v.paused){v.__hold=false;v.play()}else{v.__hold=true;" +
+        "if(!v.__hl){v.__hl=1;v.addEventListener('play',()=>{if(v.__hold)v.pause()})}v.pause()}" +
+        "setTimeout(()=>console.log('AAVOD pluto after 800ms paused='+v.paused),800);return}" +
+        "v.paused?v.play():v.pause()})(${MAIN_VIDEO_JS})"
+internal fun jsPageScroll(dx: Int, dy: Int) =
+    "(()=>{const fs=document.fullscreenElement||document.webkitFullscreenElement;" +
+        "if(fs)(document.exitFullscreen||document.webkitExitFullscreen).call(document);" +
+        "const s=document.scrollingElement,y0=s.scrollTop;window.scrollBy($dx,$dy);s.scrollTop=y0+($dy);" +
+        "requestAnimationFrame(()=>{const y1=s.scrollTop;" +
+        "if(y1===y0&&Math.abs($dy)>0){document.documentElement.style.setProperty('overflow-y','auto','important');" +
+        "document.body.style.setProperty('overflow-y','auto','important');s.scrollTop=y0+($dy)}" +
+        "const dk=document.querySelector('[class*=PersistentAlwaysOnPlayer_dock]');" +
+        "if(dk){dk.style.transformOrigin='top right';dk.style.transition='transform .2s';dk.style.transform=s.scrollTop>20?'scale(0.35)':''}" +
+        "console.log('AAVOD pscroll dy=$dy y0='+y0+' y1='+y1+' y2='+s.scrollTop+' mini='+!!dk)})})()"
+internal fun jsClickAt(x: Int, y: Int) =
+    "(()=>{const a=[...document.querySelectorAll('a[class*=ChannelRow_tileLink]')];" +
+        "const r=a.map(e=>({e,b:e.getBoundingClientRect()}));" +
+        "let hit=r.find(o=>$x>=o.b.left&&$x<=o.b.right&&$y>=o.b.top&&$y<=o.b.bottom);let t=hit&&hit.e;" +
+        "if(!t){const row=document.elementsFromPoint($x,$y).map(e=>e.closest('[data-row-index]')).find(Boolean);" +
+        "t=row&&(row.matches('a[class*=ChannelRow_tileLink]')?row:row.querySelector('a[class*=ChannelRow_tileLink]'))}" +
+        "console.log('AAVOD click $x,$y tiles='+a.length+' hit='+!!t+' win='+innerWidth+'x'+innerHeight+" +
+        "' first='+JSON.stringify(r.slice(0,3).map(o=>[o.b.left|0,o.b.top|0,o.b.width|0,o.b.height|0])));" +
+        "if(t){t.click();return true}return false})()"
+internal const val JS_CAPTCHA =
+    "(()=>{const vis=e=>{const q=e.getBoundingClientRect();return q.width>10&&q.width<140&&q.height>10&&q.height<140&&q.bottom>0&&q.top<innerHeight};" +
+        "const cand=[...document.querySelectorAll('[class*=captcha i] *,[id*=captcha i] *')]" +
+        ".filter(e=>/drag|slider|slide|handle|knob|thumb/i.test(e.className+'')).filter(vis);" +
+        "const h=cand.find(e=>/drag-icon|slider-?(btn|button|handle)|knob|thumb/i.test(e.className+''))||cand[0];" +
+        "console.log('AAVOD captcha cands='+JSON.stringify(cand.slice(0,6).map(e=>e.tagName+'.'+(e.className+'').slice(0,40)))+' pick='+!!h);" +
+        "if(!h)return null;const q=h.getBoundingClientRect();return[q.left+q.width/2,q.top+q.height/2]})()"
+private fun shortStepJs(d: Int, other: String) =
+    "(()=>{if(/(^|\\.)twitch\\.tv\$/.test(location.hostname)){" +
+        "const bad=/^\\/(directory|videos|settings|downloads|search|p|turbo|jobs|friends|subscriptions|wallet|inventory|drops|u|login|signup|store|prime|messages|moderator|dashboard|team|clip|about|legal)\$/i;" +
+        "const ok=p=>/^\\/[A-Za-z0-9_]+\$/.test(p)&&!bad.test(p);" +
+        "const side=[...document.querySelectorAll('nav a[href],aside a[href],[class*=side-nav] a[href],[data-a-target*=side-nav] a[href]')].map(a=>a.pathname).filter(ok);" +
+        "const all=[...document.querySelectorAll('a[href]')].map(a=>a.pathname).filter(ok);" +
+        "const h=[...new Set(side.length?side:all)];" +
+        "console.log('AAVOD twitch channels='+h.length+' side='+side.length+' all='+all.length+' sample='+JSON.stringify(h.slice(0,5))+' now='+location.pathname);if(!h.length){$other;return}" +
+        "const i=h.indexOf(location.pathname);location.assign(h[((i<0?${if (d > 0) -1 else 0}:i)+($d)+h.length)%h.length]);return}" +
+        "if(!/(tiktok|instagram|facebook)\\.com/.test(location.hostname)){$other;return}" +
+        "const k=${if (d > 0) "'ArrowDown'" else "'ArrowUp'"},c=${if (d > 0) 40 else 38};" +
+        "const v0=$MAIN_VIDEO_JS,s0=v0&&v0.currentSrc;" +
+        "['keydown','keyup'].forEach(t=>{const e=new KeyboardEvent(t,{key:k,code:k,keyCode:c,which:c,bubbles:true,cancelable:true});" +
+        "(document.activeElement||document.body).dispatchEvent(e)});" +
+        "setTimeout(()=>{const v1=$MAIN_VIDEO_JS;const moved=v1!==v0||(v1&&v1.currentSrc!==s0);" +
+        "console.log('AAVOD step d=$d moved='+moved);if(moved||!v1)return;" +
+        "let e=v1.parentElement;while(e&&e!==document.body){const o=getComputedStyle(e).overflowY;" +
+        "if((o==='auto'||o==='scroll')&&e.scrollHeight>e.clientHeight+5)break;e=e.parentElement}" +
+        "const t=e&&e!==document.body?e:document.scrollingElement;" +
+        "t.scrollBy({top:$d*Math.max(t.clientHeight,innerHeight*0.9),behavior:'smooth'})},600)})()"
+internal val JS_RESTART = shortStepJs(-1, "(v=>v&&(v.currentTime=0))($MAIN_VIDEO_JS)")
+internal fun jsSeekBy(seconds: Int) =
+    "(v=>v&&(v.currentTime=Math.max(0,Math.min(v.duration||1e9,v.currentTime+($seconds)))))(${MAIN_VIDEO_JS})"
+internal fun jsSeekTo(seconds: Double) = "(v=>v&&(v.currentTime=$seconds))(${MAIN_VIDEO_JS})"
+internal const val JS_PREVIOUS = "0"
+internal val JS_NEXT = shortStepJs(1, "0")
+internal const val JS_GEOMETRY =
+    "(()=>{const v=${MAIN_VIDEO_JS};if(!v)return{p:null,b:null,d:0,t:0};const b=v.getBoundingClientRect();" +
+        "const r=e=>{const q=e.getBoundingClientRect();return[q.left,q.top,q.right,q.bottom]};" +
+        "const vis=e=>{const q=e.getBoundingClientRect(),s=getComputedStyle(e);" +
+        "return s.visibility==='visible'&&s.display!=='none'&&q.width>120&&q.height>0&&q.height<80&&q.width>q.height*6&&q.bottom>0&&q.top<innerHeight};" +
+        "const yb=document.querySelector('.ytPlayerProgressBarDragContainer');" +
+        "const cand=[...document.querySelectorAll('input[type=range],[role=slider],progress,[class*=\"progress\" i],[class*=\"seek\" i],[class*=\"scrub\" i]')]" +
+        ".filter(vis).sort((x,y)=>y.getBoundingClientRect().width-x.getBoundingClientRect().width)[0];" +
+        "const bar=yb&&vis(yb)?yb:cand;" +
+        "return{p:[b.left,b.top,b.right,b.bottom],b:bar?r(bar):null,d:isFinite(v.duration)?v.duration:0,t:v.currentTime}})()"
+internal const val JS_ROWS =
+    "(()=>{const s=document.scrollingElement;return{p:location.pathname,y:scrollY,m:s.scrollHeight-innerHeight,r:[]}})()"

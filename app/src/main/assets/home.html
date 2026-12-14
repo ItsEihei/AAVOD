@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fff; --fg: #111; --tile: #eceff1; --tile-active: #cfd8dc; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #000; --fg: #fff; --tile: #1f1f1f; --tile-active: #333; }
+  }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: sans-serif; }
+  body { padding: 16px; box-sizing: border-box; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; }
+  a.tile {
+    position: relative;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-height: 130px; padding: 12px; border-radius: 16px; background: var(--tile);
+    color: var(--fg); text-decoration: none; -webkit-tap-highlight-color: transparent;
+  }
+  a.tile:active { background: var(--tile-active); }
+  a.tile img { width: 64px; height: 64px; border-radius: 12px; margin-bottom: 10px; }
+  a.tile span.name { font-size: 18px; font-weight: bold; text-align: center; }
+  .badge { position: absolute; top: 8px; right: 8px; font-size: 12px; font-weight: bold; line-height: 1; }
+  .badge.ok {
+    width: 22px; height: 22px; border-radius: 50%; background: #2e7d32; color: #fff;
+    display: flex; align-items: center; justify-content: center; font-size: 14px;
+  }
+  .badge.beta { color: #ffd600; border: 1px solid #ffd600; border-radius: 6px; padding: 3px 6px; background: #000; }
+</style>
+</head>
+<body>
+<div class="grid">
+  <a class="tile" href="https://www.youtube.com/"><span class="badge ok">&#10003;</span><img src="icons/youtube.png" alt=""><span class="name">YouTube</span></a>
+  <a class="tile" href="https://www.netflix.com/"><span class="badge beta">ERROR</span><img src="icons/netflix.png" alt=""><span class="name">Netflix</span></a>
+  <a class="tile" href="https://www.disneyplus.com/"><span class="badge ok">&#10003;</span><img src="icons/disney.png" alt=""><span class="name">Disney+</span></a>
+  <a class="tile" href="https://www.primevideo.com/"><span class="badge beta">BETA</span><img src="icons/prime.png" alt=""><span class="name">Prime Video</span></a>
+  <a class="tile" href="https://www.hbomax.com/"><span class="badge beta">BETA</span><img src="icons/hbomax.png" alt=""><span class="name">HBO Max</span></a>
+  <a class="tile" href="https://www.paramountplus.com/"><span class="badge beta">BETA</span><img src="icons/paramount.png" alt=""><span class="name">Paramount+</span></a>
+  <a class="tile" href="https://www.directvgo.com/"><span class="badge beta">BETA</span><img src="icons/dtvgo.svg" alt=""><span class="name">DTV GO</span></a>
+  <a class="tile" href="https://www.tiktok.com/"><span class="badge ok">&#10003;</span><img src="icons/tiktok.svg" alt=""><span class="name">TikTok</span></a>
+  <a class="tile" href="https://www.instagram.com/reels/"><span class="badge ok">&#10003;</span><img src="icons/instagram.svg" alt=""><span class="name">Instagram</span></a>
+  <a class="tile" href="https://www.facebook.com/watch/"><span class="badge ok">&#10003;</span><img src="icons/facebook.svg" alt=""><span class="name">Facebook</span></a>
+  <a class="tile" href="https://pluto.tv/"><span class="badge ok">&#10003;</span><img src="icons/pluto.svg" alt=""><span class="name">Pluto TV</span></a>
+  <a class="tile" href="https://www.twitch.tv/"><span class="badge ok">&#10003;</span><img src="icons/twitch.svg" alt=""><span class="name">Twitch</span></a>
+  <a class="tile" href="https://tv.apple.com/"><span class="badge beta">BETA</span><img src="icons/appletv.svg" alt=""><span class="name">Apple TV+</span></a>
+  <a class="tile" href="https://web.flow.com.ar/"><span class="badge ok">&#10003;</span><img src="icons/flow.svg" alt=""><span class="name">Flow</span></a>
+</div>
+</body>
+</html>

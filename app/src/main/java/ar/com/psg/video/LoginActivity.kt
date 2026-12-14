@@ -1,0 +1,309 @@
+﻿package ar.com.psg.video
+
+import android.app.Activity
+import android.content.Intent
+import android.content.SharedPreferences
+import android.media.session.MediaController
+import android.net.Uri
+import android.os.Bundle
+import android.view.Menu
+import android.view.MenuItem
+import android.view.View
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import android.widget.FrameLayout
+import java.net.URL
+import org.json.JSONObject
+import kotlin.concurrent.thread
+
+private const val RELEASES_API = "https://api.github.com/repos/pablosguajardo/AAVOD/releases/latest"
+
+internal fun isNewer(tag: String, current: String): Boolean {
+    fun parts(v: String) = v.trim().trimStart('v', 'V').split('.').map { p -> p.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
+    val a = parts(tag)
+    val b = parts(current)
+    for (i in 0 until maxOf(a.size, b.size)) {
+        val x = a.getOrElse(i) { 0 }
+        val y = b.getOrElse(i) { 0 }
+        if (x != y) return x > y
+    }
+    return false
+}
+
+internal fun bannerShown(signedIn: Boolean, closedWhileSignedOut: Boolean) = !signedIn && !closedWhileSignedOut
+internal fun takeGestureHint(prefs: SharedPreferences, onWatch: Boolean, visible: Boolean, shownThisSession: Boolean): Boolean {
+    if (!onWatch || !visible || shownThisSession) return false
+    val shown = prefs.getInt("gestureHints", if (prefs.getBoolean("gestureHintShown", false)) 1 else 0)
+    if (shown >= GESTURE_HINT_SESSIONS) return false
+    prefs.edit().putInt("gestureHints", shown + 1).apply()
+    return true
+}
+
+internal fun safetyPending(prefs: SharedPreferences) = !prefs.getBoolean("safetyAccepted", false)
+internal fun acceptSafety(prefs: SharedPreferences) = prefs.edit().putBoolean("safetyAccepted", true).apply()
+
+internal fun bannerClosed(prefs: SharedPreferences) = prefs.getBoolean("bannerClosed", false)
+internal fun closeBanner(prefs: SharedPreferences) = prefs.edit().putBoolean("bannerClosed", true).apply()
+
+internal fun signInChanged(prefs: SharedPreferences, signedIn: Boolean): Boolean {
+    val was = prefs.getBoolean("signedIn", signedIn)
+    val edit = prefs.edit().putBoolean("signedIn", signedIn)
+    if (was != signedIn) edit.putBoolean("bannerClosed", false)
+    edit.apply()
+    return !was && signedIn
+}
+
+private const val SIGN_IN_URL = "https://accounts.google.com/ServiceLogin?service=youtube&uilel=3&passive=true&continue=" +
+    "https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26app%3Dm%26next%3D%252F"
+
+class LoginActivity : Activity() {
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) =
+        locationAnswered()
+
+    private var client: OfflineRetry? = null
+    private var web: WebView? = null
+    private var bar: RemoteBar? = null
+    private var banner: View? = null
+    private var installBanner: View? = null
+    private val car by lazy { MediaController(this, mediaSession(this).sessionToken) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        actionBar?.apply {
+            val dp = resources.displayMetrics.density
+            val px = (32 * dp).toInt()
+            val bmp = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888)
+            getDrawable(R.mipmap.ic_launcher)!!.apply { setBounds(0, 0, px, px) }.draw(android.graphics.Canvas(bmp))
+            setIcon(android.graphics.drawable.LayerDrawable(arrayOf(android.graphics.drawable.BitmapDrawable(resources, bmp)))
+                .apply { setLayerInsetEnd(0, (12 * dp).toInt()) })
+            setDisplayShowHomeEnabled(true)
+        }
+        val offline = offlineView(this)
+        val barBox = FrameLayout(this)
+        val retrying = object : OfflineRetry(this, offline) {
+            override fun onLoaded(view: WebView) {
+                checkSignIn()
+            }
+
+            override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                barBox.visibility = if (isCarSignIn(url)) View.GONE else View.VISIBLE
+            }
+        }.also { client = it }
+        bar = RemoteBar(this, car).also { barBox.addView(it) }
+        val page = FrameLayout(this).apply {
+            addView(WebView(context).also { web = it }.apply {
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.userAgentString = desktopUa(settings.userAgentString)
+                settings.mediaPlaybackRequiresUserGesture = true
+                webChromeClient = object : android.webkit.WebChromeClient() {
+                    override fun onPermissionRequest(request: android.webkit.PermissionRequest) = grantProtectedMedia(request)
+                }
+                webViewClient = retrying
+                loadUrl(HOME_URL)
+            })
+            addView(offline)
+        }
+        setContentView(android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            addView(installBanner().also { installBanner = it })
+            addView(signInBanner().also { banner = it })
+            addView(page, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(barBox)
+        })
+        checkSignIn()
+        if (safetyPending(prefs(this))) showSafety()
+        if (savedInstanceState == null) {
+            checkUpdate()
+            if (flag(this, "audioWhileMoving")) requestLocation()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        installBanner?.let { old ->
+            val parent = old.parent as? android.view.ViewGroup ?: return@let
+            val at = parent.indexOfChild(old)
+            parent.removeView(old)
+            parent.addView(installBanner().also { installBanner = it }, at)
+        }
+        checkSignIn()
+    }
+
+    private fun installBanner() = android.widget.LinearLayout(this).apply {
+        val dp = resources.displayMetrics.density
+        gravity = android.view.Gravity.CENTER_VERTICAL
+        setBackgroundColor(context.barBg())
+        setPadding((12 * dp).toInt(), (8 * dp).toInt(), 0, (8 * dp).toInt())
+        val white = android.content.res.ColorStateList.valueOf(context.barFg())
+        val (title, text) = installTextsNow()
+        addView(android.widget.ImageView(context).apply {
+            setImageResource(R.drawable.ic_flag)
+            imageTintList = white
+        })
+        addView(android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding((12 * dp).toInt(), 0, (8 * dp).toInt(), 0)
+            addView(android.widget.TextView(context).apply {
+                setText(title)
+                setTextColor(context.barFg())
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+            })
+            addView(android.widget.TextView(context).apply {
+                setText(text)
+                setTextColor(context.barFgSoft())
+            })
+            addView(android.widget.Button(context, null, android.R.attr.borderlessButtonStyle).apply {
+                setText(R.string.install_open_aaai)
+                setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(AAAI_RELEASES))) }
+                setPadding(0, 0, 0, 0)
+                minWidth = 0
+                minimumWidth = 0
+            })
+        }, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+        addView(android.widget.ImageButton(context).apply {
+            setImageResource(R.drawable.ic_close)
+            imageTintList = white
+            contentDescription = getString(R.string.install_ignore)
+            setBackgroundResource(obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackgroundBorderless)).run {
+                getResourceId(0, 0).also { recycle() }
+            })
+            minimumWidth = (48 * dp).toInt()
+            minimumHeight = (48 * dp).toInt()
+            setOnClickListener {
+                prefs(this@LoginActivity).edit().putLong("installIgnoredAt", installedAt()).apply()
+                checkSignIn()
+            }
+        })
+    }
+
+    private fun signInBanner() = android.widget.LinearLayout(this).apply {
+        val dp = resources.displayMetrics.density
+        gravity = android.view.Gravity.CENTER_VERTICAL
+        setBackgroundColor(context.barBg())
+        setPadding((12 * dp).toInt(), (4 * dp).toInt(), 0, (4 * dp).toInt())
+        val white = android.content.res.ColorStateList.valueOf(context.barFg())
+        addView(android.widget.ImageView(context).apply {
+            setImageResource(R.drawable.ic_account_circle)
+            imageTintList = white
+        })
+        addView(android.widget.TextView(context).apply {
+            setText(R.string.banner_text)
+            setTextColor(context.barFg())
+            setPadding((12 * dp).toInt(), 0, (8 * dp).toInt(), 0)
+        }, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+        addView(android.widget.Button(context, null, android.R.attr.borderlessButtonStyle).apply {
+            setText(R.string.banner_signin)
+            setOnClickListener { web?.loadUrl(SIGN_IN_URL) }
+        })
+        addView(android.widget.ImageButton(context).apply {
+            setImageResource(R.drawable.ic_close)
+            imageTintList = white
+            contentDescription = getString(R.string.close)
+            setBackgroundResource(obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackgroundBorderless)).run {
+                getResourceId(0, 0).also { recycle() }
+            })
+            minimumWidth = (48 * dp).toInt()
+            minimumHeight = (48 * dp).toInt()
+            setOnClickListener {
+                closeBanner(prefs(this@LoginActivity))
+                checkSignIn()
+            }
+        })
+    }
+
+    private fun checkSignIn() {
+        val signedIn = true
+        val p = prefs(this)
+        if (signInChanged(p, signedIn)) {
+            CookieManager.getInstance().flush()
+            android.widget.Toast.makeText(this, R.string.signed_in_toast, android.widget.Toast.LENGTH_LONG).show()
+            carLink?.reload()
+        }
+        val install = installWarningNow()
+        installBanner?.visibility = if (install) View.VISIBLE else View.GONE
+        banner?.visibility = if (!install && bannerShown(signedIn, bannerClosed(p))) View.VISIBLE else View.GONE
+        if (install && android.os.Build.VERSION.SDK_INT >= 33 && !p.getBoolean("notifAsked", false) &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            p.edit().putBoolean("notifAsked", true).apply()
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 2)
+        }
+    }
+
+    private fun showSafety() {
+        android.app.AlertDialog.Builder(this)
+            .setTitle(R.string.safety_title)
+            .setMessage(getString(R.string.safety_text) + "\n\n" + getString(R.string.phone_notice))
+            .setCancelable(false)
+            .setPositiveButton(R.string.safety_accept) { _, _ -> acceptSafety(prefs(this)) }
+            .show()
+    }
+
+    private fun checkUpdate() = thread {
+        val release = runCatching {
+            JSONObject(URL(RELEASES_API).openStream().bufferedReader().use { it.readText() })
+        }.getOrNull() ?: return@thread
+        val tag = release.optString("tag_name")
+        val page = release.optString("html_url").takeIf { it.startsWith("https://github.com/") } ?: return@thread
+        val current = packageManager.getPackageInfo(packageName, 0).versionName ?: return@thread
+        if (!isNewer(tag, current) || prefs(this).getString("skippedUpdate", null) == tag) return@thread
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            android.app.AlertDialog.Builder(this)
+                .setTitle(getString(R.string.update_title, tag))
+                .setMessage(R.string.update_message)
+                .setPositiveButton(R.string.update_download) { _, _ -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page))) }
+                .setNegativeButton(R.string.update_skip) { _, _ -> prefs(this).edit().putString("skippedUpdate", tag).apply() }
+                .show()
+        }
+    }
+
+    override fun onDestroy() {
+        bar?.release()
+        client?.release()
+        web?.destroy()
+        super.onDestroy()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        CookieManager.getInstance().flush()
+        carLink?.reload()
+    }
+
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        val tint = obtainStyledAttributes(intArrayOf(android.R.attr.colorControlNormal)).run {
+            getColorStateList(0).also { recycle() }
+        }
+        fun add(id: Int, title: String, icon: Int) = menu.add(Menu.NONE, id, id, title)
+            .setIcon(getDrawable(icon)!!.mutate().apply { setTintList(tint) })
+            .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+        add(MENU_BACK, "Volver", R.drawable.ic_arrow_back)
+        add(MENU_HOME, "Home", R.drawable.ic_home)
+        add(MENU_SETTINGS, getString(R.string.settings), R.drawable.ic_settings)
+        return true
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        when (item.itemId) {
+            MENU_BACK -> web?.takeIf { it.canGoBack() }?.goBack()
+            MENU_HOME -> web?.loadUrl(HOME_URL)
+            else -> startActivity(Intent(this, SettingsActivity::class.java))
+        }
+        return true
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        val w = web
+        if (w != null && w.canGoBack()) w.goBack() else super.onBackPressed()
+    }
+
+    private companion object {
+        const val MENU_BACK = 1
+        const val MENU_HOME = 2
+        const val MENU_SETTINGS = 3
+    }
+}
