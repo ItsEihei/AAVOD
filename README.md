@@ -18,9 +18,11 @@ https://github.com/pablosguajardo/AAAI/releases
 The phone app checks how it was installed. If it was not installed with AAAI, it shows a warning and a notification when the car connects, with a button that opens the AAAI releases page.
 
 ### Step by Step:
-<img src="https://raw.githubusercontent.com/pablosguajardo/AAVOD/refs/heads/master/img/screenshots/AAAI_1.jpg" alt="App1" width="250"><img src="https://raw.githubusercontent.com/pablosguajardo/AAVOD/refs/heads/master/img/screenshots/AAAI_2.jpg" alt="App2" width="250"><img src="https://raw.githubusercontent.com/pablosguajardo/AAVOD/refs/heads/master/img/screenshots/AAAI_3.jpg" alt="App3" width="250"><img src="https://raw.githubusercontent.com/pablosguajardo/AAVOD/refs/heads/master/img/screenshots/AAAI_4.jpg" alt="App4" width="250">
+<img src="https://raw.githubusercontent.com/pablosguajardo/AAVOD/refs/heads/master/img/screenshots/AAAI_1.jpg" alt="App1" width="250"><img src="https://raw.githubusercontent.com/pablosguajardo/AAVOD/refs/heads/master/img/screenshots/AAAI_2.jpg" alt="App2" width="250"><img src="https://raw.githubusercontent.com/pablosguajardo/AAVOD/refs/heads/master/img/screenshots/AAAI_3.jpg" alt="App3" width="250">
 
-<img src="https://raw.githubusercontent.com/pablosguajardo/AAVOD/refs/heads/master/img/screenshots/AAAI_5.jpg" alt="App5" width="250"><img src="https://raw.githubusercontent.com/pablosguajardo/AAVOD/refs/heads/master/img/screenshots/AAAI_6.jpg" alt="App6" width="250"><img src="https://raw.githubusercontent.com/pablosguajardo/AAVOD/refs/heads/master/img/screenshots/AAAI_7.jpg" alt="App7" width="250"><img src="https://raw.githubusercontent.com/pablosguajardo/AAVOD/refs/heads/master/img/screenshots/AAAI_8.jpg" alt="App8" width="250">
+<img src="https://raw.githubusercontent.com/pablosguajardo/AAVOD/refs/heads/master/img/screenshots/AAAI_4.jpg" alt="App4" width="250"><img src="https://raw.githubusercontent.com/pablosguajardo/AAVOD/refs/heads/master/img/screenshots/AAAI_5.jpg" alt="App5" width="250"><img src="https://raw.githubusercontent.com/pablosguajardo/AAVOD/refs/heads/master/img/screenshots/AAAI_6.jpg" alt="App6" width="250">
+
+<img src="https://raw.githubusercontent.com/pablosguajardo/AAVOD/refs/heads/master/img/screenshots/AAAI_7.jpg" alt="App7" width="250"><img src="https://raw.githubusercontent.com/pablosguajardo/AAVOD/refs/heads/master/img/screenshots/AAAI_8.jpg" alt="App8" width="250">
 
 
 Requires Android 10 or newer (API 29).
