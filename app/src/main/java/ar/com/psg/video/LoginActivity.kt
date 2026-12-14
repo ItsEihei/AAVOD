@@ -120,6 +120,9 @@ class LoginActivity : Activity() {
                 androidx.core.view.WindowInsetsCompat.CONSUMED
             }
         })
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { handleBack() }
+        }
         checkSignIn()
         if (safetyPending(prefs(this))) showSafety()
         if (savedInstanceState == null) {
@@ -303,11 +306,25 @@ class LoginActivity : Activity() {
         return true
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
+    private var lastBackAt = 0L
+
+    private fun handleBack() {
         val w = web
-        if (w != null && w.canGoBack()) w.goBack() else super.onBackPressed()
+        val url = w?.url.orEmpty()
+        if (w != null && !url.startsWith(HOME_URL)) {
+            if (w.canGoBack()) w.goBack() else w.loadUrl(HOME_URL)
+            return
+        }
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastBackAt < 2000) finish()
+        else {
+            lastBackAt = now
+            android.widget.Toast.makeText(this, R.string.press_back_again, android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() = handleBack()
 
     private companion object {
         const val MENU_BACK = 1

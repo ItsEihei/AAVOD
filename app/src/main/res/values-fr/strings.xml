@@ -94,4 +94,5 @@
     <string name="safety_text">Ne regardez pas de vidéos en conduisant. Utilisez Video on Demand uniquement lorsque le véhicule est à l\'arrêt dans un endroit sûr. Le conducteur est seul responsable de l\'utilisation de cette application et du respect du code de la route local.</string>
     <string name="safety_accept">Je comprends et j\'accepte</string>
     <string name="safety_car">Ne regardez pas de vidéos en conduisant. À utiliser à l\'arrêt. Connectez-vous d\'abord sur le téléphone.</string>
+    <string name="press_back_again">Appuyez de nouveau sur retour pour quitter</string>
 </resources>

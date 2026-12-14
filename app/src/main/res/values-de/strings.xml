@@ -94,4 +94,5 @@
     <string name="safety_text">Sieh dir beim Fahren keine Videos an. Nutze Video on Demand nur, wenn das Fahrzeug an einem sicheren Ort steht. Der Fahrer ist allein für die Nutzung dieser App und die Einhaltung der örtlichen Verkehrsregeln verantwortlich.</string>
     <string name="safety_accept">Verstanden und akzeptiert</string>
     <string name="safety_car">Sieh beim Fahren keine Videos. Nur im Stand nutzen. Melde dich zuerst auf dem Handy an.</string>
+    <string name="press_back_again">Zum Beenden erneut „Zurück“ drücken</string>
 </resources>

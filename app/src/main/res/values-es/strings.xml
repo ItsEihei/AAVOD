@@ -94,4 +94,5 @@
     <string name="safety_text">No mires videos mientras conducís. Usá Video on Demand solo con el vehículo detenido en un lugar seguro. El conductor es el único responsable del uso que le dé a esta app y de cumplir las leyes de tránsito locales.</string>
     <string name="safety_accept">Entiendo y acepto</string>
     <string name="safety_car">No mires videos mientras conducís. Usalo solo con el auto detenido. Primero iniciá sesión en el celular.</string>
+    <string name="press_back_again">Presioná atrás otra vez para salir</string>
 </resources>

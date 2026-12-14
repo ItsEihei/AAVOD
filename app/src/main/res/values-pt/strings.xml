@@ -94,4 +94,5 @@
     <string name="safety_text">Não assista a vídeos enquanto dirige. Use o Video on Demand apenas com o veículo parado em um local seguro. O motorista é o único responsável pelo uso deste app e pelo cumprimento das leis de trânsito locais.</string>
     <string name="safety_accept">Entendo e aceito</string>
     <string name="safety_car">Não assista a vídeos enquanto dirige. Use só com o carro parado. Primeiro faça login no celular.</string>
+    <string name="press_back_again">Pressione voltar novamente para sair</string>
 </resources>
