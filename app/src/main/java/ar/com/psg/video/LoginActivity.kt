@@ -111,6 +111,14 @@ class LoginActivity : Activity() {
             addView(signInBanner().also { banner = it })
             addView(page, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
             addView(barBox)
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(this) { v, insets ->
+                val bars = insets.getInsets(
+                    androidx.core.view.WindowInsetsCompat.Type.systemBars() or
+                        androidx.core.view.WindowInsetsCompat.Type.displayCutout()
+                )
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                androidx.core.view.WindowInsetsCompat.CONSUMED
+            }
         })
         checkSignIn()
         if (safetyPending(prefs(this))) showSafety()

@@ -99,7 +99,6 @@ class HomeMenuScreen(ctx: CarContext, private val onPick: (String) -> Unit) : Sc
 
 internal val GESTURE_ROWS = listOf(
     Triple(R.string.gesture_double_tap, R.string.gesture_double_tap_text, R.drawable.ic_forward_10),
-    Triple(R.string.gesture_drag, R.string.gesture_drag_text, R.drawable.ic_fast_forward),
     Triple(R.string.gesture_bar, R.string.gesture_bar_text, R.drawable.ic_skip_next),
 )
 
@@ -127,9 +126,7 @@ class SignInScreen(ctx: CarContext) : Screen(ctx) {
 }
 
 class CarNoticeScreen(ctx: CarContext) : Screen(ctx) {
-    override fun onGetTemplate() = MessageTemplate.Builder(
-        carContext.getString(R.string.safety_text) + "\n\n" + carContext.getString(R.string.phone_notice)
-    )
+    override fun onGetTemplate() = MessageTemplate.Builder(carContext.getString(R.string.safety_car))
         .setTitle(carContext.getString(R.string.safety_title))
         .setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_smartphone)).build())
         .addAction(Action.Builder().setTitle(carContext.getString(R.string.safety_accept)).setOnClickListener { screenManager.pop() }.build())

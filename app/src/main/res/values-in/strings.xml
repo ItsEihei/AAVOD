@@ -93,4 +93,5 @@
     <string name="safety_title">Utamakan keselamatan</string>
     <string name="safety_text">Jangan menonton video saat mengemudi. Gunakan Video on Demand hanya saat kendaraan berhenti di tempat yang aman. Pengemudi bertanggung jawab penuh atas penggunaan aplikasi ini dan atas kepatuhan terhadap peraturan lalu lintas setempat.</string>
     <string name="safety_accept">Saya mengerti dan setuju</string>
+    <string name="safety_car">Jangan menonton video saat mengemudi. Gunakan hanya saat berhenti. Login dulu di ponsel.</string>
 </resources>

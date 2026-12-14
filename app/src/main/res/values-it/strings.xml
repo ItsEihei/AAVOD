@@ -93,4 +93,5 @@
     <string name="safety_title">La sicurezza prima di tutto</string>
     <string name="safety_text">Non guardare video mentre guidi. Usa Video on Demand solo a veicolo fermo in un luogo sicuro. Il conducente è l\'unico responsabile dell\'uso di questa app e del rispetto del codice della strada locale.</string>
     <string name="safety_accept">Ho capito e accetto</string>
+    <string name="safety_car">Non guardare video mentre guidi. Usalo solo a veicolo fermo. Prima accedi dal telefono.</string>
 </resources>

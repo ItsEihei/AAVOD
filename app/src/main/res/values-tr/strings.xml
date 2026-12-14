@@ -93,4 +93,5 @@
     <string name="safety_title">Önce güvenlik</string>
     <string name="safety_text">Araç kullanırken video izlemeyin. Video on Demand\'i yalnızca araç güvenli bir yerde durduğunda kullanın. Bu uygulamanın kullanımından ve yerel trafik kurallarına uymaktan yalnızca sürücü sorumludur.</string>
     <string name="safety_accept">Anladım ve kabul ediyorum</string>
+    <string name="safety_car">Sürerken video izleme. Yalnızca park halindeyken kullan. Önce telefonda oturum aç.</string>
 </resources>
