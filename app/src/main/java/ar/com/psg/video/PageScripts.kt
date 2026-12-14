@@ -31,6 +31,8 @@ internal const val PAGE_JS =
         "s.textContent='ad-slot-renderer,ytm-promoted-sparkles-web-renderer,ytm-companion-ad-renderer," +
         "ytm-rich-item-renderer:has(ad-slot-renderer,ytm-promoted-sparkles-web-renderer){display:none!important}';" +
         "document.head.appendChild(s)}" +
+        "if(/(^|\\.)pluto\\.tv\$/.test(location.hostname))document.addEventListener('click',e=>{" +
+        "const r=e.target&&e.target.closest&&e.target.closest('[class*=epg_epgRow][data-index]');if(r)window.__plIdx=+r.dataset.index},true);" +
         "let pl=null,qid=null;setInterval(()=>{" +
         "const v=mv(),on=!!v&&!v.paused&&!v.ended;" +
         "if(v&&v.__ys!==v.currentSrc){v.__ys=v.currentSrc;v.__yu=0;v.__fl=0}" +
@@ -51,7 +53,9 @@ internal const val PAGE_JS =
         "yta.time(location.hostname,Math.floor(v.currentTime||0),isFinite(v.duration)?Math.floor(v.duration):0,v.playbackRate||1)}},500)})()"
 
 internal const val JS_PLAY = "(v=>{if(v){v.__hold=false;v.play()}})(${MAIN_VIDEO_JS})"
-internal const val JS_PAUSE = "(v=>v&&v.pause())(${MAIN_VIDEO_JS})"
+internal const val JS_PAUSE =
+    "(v=>{if(!v)return;if(/(^|\\.)pluto\\.tv\$/.test(location.hostname)){v.__hold=true;" +
+        "if(!v.__hl){v.__hl=1;v.addEventListener('play',()=>{if(v.__hold)v.pause()})}}v.pause()})(${MAIN_VIDEO_JS})"
 internal const val JS_TOGGLE =
     "(v=>{if(!v)return;" +
         "if(/(^|\\.)pluto\\.tv\$/.test(location.hostname)){" +
@@ -88,7 +92,16 @@ internal const val JS_CAPTCHA =
         "console.log('AAVOD captcha cands='+JSON.stringify(cand.slice(0,6).map(e=>e.tagName+'.'+(e.className+'').slice(0,40)))+' pick='+!!h);" +
         "if(!h)return null;const q=h.getBoundingClientRect();return[q.left+q.width/2,q.top+q.height/2]})()"
 private fun shortStepJs(d: Int, other: String) =
-    "(()=>{if(/(^|\\.)twitch\\.tv\$/.test(location.hostname)){" +
+    "(()=>{if(/(^|\\.)pluto\\.tv\$/.test(location.hostname)){" +
+        "const rows=[...document.querySelectorAll('[class*=epg_epgRow][data-index]')].map(r=>({r,k:+r.dataset.index})).sort((a,b)=>a.k-b.k);" +
+        "let cur=window.__plIdx;" +
+        "if(cur==null){const m=rows.find(o=>o.r.querySelector('[aria-current],[aria-selected=true],[class*=active i],[class*=selected i],[class*=current i],[class*=playing i]'));cur=m?m.k:null}" +
+        "const want=cur==null?null:cur+($d);" +
+        "const n=want==null?null:(rows.find(o=>o.k===want)||(($d>0?rows.find(o=>o.k>cur):[...rows].reverse().find(o=>o.k<cur))||null));" +
+        "console.log('AAVOD plutostep rows='+rows.length+' cur='+cur+' next='+(n?n.k:'none')+' first='+(rows[0]?rows[0].k:'-')+' last='+(rows.length?rows[rows.length-1].k:'-'));" +
+        "const a=n&&(n.r.querySelector('a[class*=ChannelRow_tileLink][data-col-index=\"0\"]')||n.r.querySelector('a[class*=ChannelRow_tileLink]'));" +
+        "if(!a){$other;return}window.__plIdx=n.k;a.click();return}" +
+        "if(/(^|\\.)twitch\\.tv\$/.test(location.hostname)){" +
         "const bad=/^\\/(directory|videos|settings|downloads|search|p|turbo|jobs|friends|subscriptions|wallet|inventory|drops|u|login|signup|store|prime|messages|moderator|dashboard|team|clip|about|legal)\$/i;" +
         "const ok=p=>/^\\/[A-Za-z0-9_]+\$/.test(p)&&!bad.test(p);" +
         "const side=[...document.querySelectorAll('nav a[href],aside a[href],[class*=side-nav] a[href],[data-a-target*=side-nav] a[href]')].map(a=>a.pathname).filter(ok);" +

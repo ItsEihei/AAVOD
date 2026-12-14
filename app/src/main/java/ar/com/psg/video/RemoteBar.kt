@@ -62,6 +62,14 @@ internal class RemoteBar(ctx: Context, private val car: MediaController) : andro
         override fun onMetadataChanged(m: MediaMetadata?) = update()
         override fun onPlaybackStateChanged(s: PlaybackState?) = update()
     }
+    private var onHome = true
+
+    fun setOnHome(home: Boolean) {
+        if (home == onHome) return
+        onHome = home
+        update()
+    }
+
     private var carOpen = carPlaying()
     private val tick = object : Runnable {
         override fun run() {
@@ -121,7 +129,7 @@ internal class RemoteBar(ctx: Context, private val car: MediaController) : andro
         val s = car.playbackState
         val pending = s?.state == PlaybackState.STATE_ERROR
         carOpen = carPlaying()
-        val notice = !pending && m == null && !carOpen
+        val notice = !pending && m == null && !carOpen && onHome
         visibility = if (m != null || pending || notice) VISIBLE else GONE
         title.text = when {
             pending -> s?.errorMessage
