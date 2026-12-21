@@ -17,6 +17,13 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - name: Restore shared signing keystore
+        if: ${{ secrets.DEBUG_KEYSTORE_B64 != '' }}
+        env:
+          DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+        run: |
+          mkdir -p "$HOME/.android"
+          printf '%s' "$DEBUG_KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
       - name: Set versionName from tag
         run: |
           TAG="${GITHUB_REF_NAME#v}"

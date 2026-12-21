@@ -13,6 +13,9 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         base.archivesName = "AAVOD-" + versionName
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
     buildTypes {
         release {
