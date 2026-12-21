@@ -22,7 +22,9 @@ jobs:
           TAG="${GITHUB_REF_NAME#v}"
           sed -i "s/versionName = \".*\"/versionName = \"$TAG\"/" app/build.gradle.kts
       - name: Build APK
-        run: ./gradlew assembleRelease
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon -Dorg.gradle.java.home="$JAVA_HOME"
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
