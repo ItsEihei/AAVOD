@@ -1,6 +1,7 @@
 package ar.com.psg.video
 
 import android.content.Context
+import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
@@ -30,6 +31,13 @@ internal object GeckoEngine {
             GeckoRuntimeSettings.Builder()
                 .javaScriptEnabled(true)
                 .consoleOutput(false)
+                .contentBlocking(
+                    ContentBlocking.Settings.Builder()
+                        .cookieBehavior(ContentBlocking.CookieBehavior.ACCEPT_ALL)
+                        .enhancedTrackingProtectionLevel(ContentBlocking.EtpLevel.NONE)
+                        .cookiePurging(false)
+                        .build()
+                )
                 .build()
         ).also { runtime = it }
     }
@@ -37,6 +45,9 @@ internal object GeckoEngine {
     fun newSession(ctx: Context, desktop: Boolean): GeckoSession =
         GeckoSession(
             GeckoSessionSettings.Builder()
+                .contextId("aavod-shared")
+                .usePrivateMode(false)
+                .useTrackingProtection(false)
                 .userAgentMode(
                     if (desktop) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
                     else GeckoSessionSettings.USER_AGENT_MODE_MOBILE
