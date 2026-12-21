@@ -12,9 +12,11 @@
     <queries>
         <package android:name="com.waze" />
         <package android:name="com.google.android.apps.maps" />
+        <package android:name="com.example.kinginstaller" />
     </queries>
 
     <application
+        android:hardwareAccelerated="true"
         android:icon="@mipmap/ic_launcher"
         android:label="AA Video on Demand"
         android:supportsRtl="true"

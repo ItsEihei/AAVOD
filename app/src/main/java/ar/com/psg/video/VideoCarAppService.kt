@@ -53,12 +53,17 @@ internal fun webViewBounds(w: Int, h: Int, area: List<Int>?): List<Int> {
     val full = listOf(0, 0, w, h)
     val (l, t, r, b) = area ?: return full
     val bounds = listOf(
-        if (l > w / 3) l.coerceAtMost(w) else 0,
-        if (t > h / 3) t.coerceAtMost(h) else 0,
-        if (w - r > w / 3) r.coerceAtLeast(0) else w,
-        if (h - b > h / 3) b.coerceAtLeast(0) else h,
+        l.coerceIn(0, w),
+        t.coerceIn(0, h),
+        r.coerceIn(0, w),
+        b.coerceIn(0, h),
     )
     return if (bounds[0] < bounds[2] && bounds[1] < bounds[3]) bounds else full
+}
+
+internal fun isSplitView(w: Int, h: Int, area: List<Int>?): Boolean {
+    val (l, t, r, b) = area ?: return false
+    return l > w / 3 || t > h / 3 || w - r > w / 3 || h - b > h / 3
 }
 
 internal val idleCallback = object : MediaSession.Callback() {}

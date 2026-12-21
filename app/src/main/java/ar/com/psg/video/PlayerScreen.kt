@@ -44,6 +44,7 @@ internal const val HOME_URL = "https://appassets.androidplatform.net/assets/home
 internal val DRM_HOSTS = listOf(
     "youtube.com", "netflix.com", "disneyplus.com", "disney.com", "primevideo.com", "amazon.com",
     "hbomax.com", "max.com", "paramountplus.com", "directvgo.com", "apple.com", "flow.com.ar",
+    "waooplay.dk", "waoo.dk", "crunchyroll.com",
 )
 
 internal fun grantProtectedMedia(request: android.webkit.PermissionRequest) {
@@ -73,15 +74,168 @@ class PlayerScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
     private var baseUa: String? = null
 
     private fun load(url: String) {
+        if (isGeckoUrl(url)) {
+            openInGecko(url)
+            return
+        }
+        if (geckoActive) {
+            if (geckoFullScreen) {
+                geckoSession?.exitFullScreen()
+                geckoFullScreen = false
+            }
+            geckoMedia?.pause()
+            geckoSession?.setActive(false)
+            geckoView?.visibility = View.GONE
+            webView?.visibility = View.VISIBLE
+            webView?.onResume()
+            geckoActive = false
+        }
         val wv = webView ?: return
         wv.settings.userAgentString = userAgentFor(url, baseUa)
         wv.loadUrl(url)
+    }
+
+    private fun openInGecko(url: String) {
+        val gv = geckoView ?: return
+        js(JS_PAUSE)
+        webView?.onPause()
+        val session = geckoSession ?: GeckoEngine.newSession(carContext, desktop = true).also { s ->
+            s.contentDelegate = object : org.mozilla.geckoview.GeckoSession.ContentDelegate {
+                override fun onFullScreen(session: org.mozilla.geckoview.GeckoSession, fullScreen: Boolean) {
+                    geckoFullScreen = fullScreen
+                    invalidate()
+                }
+            }
+            s.navigationDelegate = object : org.mozilla.geckoview.GeckoSession.NavigationDelegate {
+                override fun onCanGoBack(session: org.mozilla.geckoview.GeckoSession, canGoBack: Boolean) {
+                    geckoCanGoBack = canGoBack
+                }
+
+                override fun onLocationChange(
+                    session: org.mozilla.geckoview.GeckoSession,
+                    loc: String?,
+                    perms: MutableList<org.mozilla.geckoview.GeckoSession.PermissionDelegate.ContentPermission>,
+                    hasUserGesture: Boolean,
+                ) {
+                    val u = loc ?: return
+                    if (isCarSignIn(u)) {
+                        if (screenManager.top !is SignInScreen) screenManager.push(SignInScreen(carContext))
+                        return
+                    }
+                    pageUrl = u
+                    invalidate()
+                    dropVideoIfGone()
+                }
+            }
+            s.mediaSessionDelegate = object : org.mozilla.geckoview.MediaSession.Delegate {
+                override fun onActivated(session: org.mozilla.geckoview.GeckoSession, mediaSession: org.mozilla.geckoview.MediaSession) {
+                    geckoMedia = mediaSession
+                }
+
+                override fun onDeactivated(session: org.mozilla.geckoview.GeckoSession, mediaSession: org.mozilla.geckoview.MediaSession) {
+                    if (geckoMedia === mediaSession) geckoMedia = null
+                    setPlaying(false)
+                }
+
+                override fun onMetadata(
+                    session: org.mozilla.geckoview.GeckoSession,
+                    mediaSession: org.mozilla.geckoview.MediaSession,
+                    meta: org.mozilla.geckoview.MediaSession.Metadata,
+                ) {
+                    geckoMedia = mediaSession
+                    setMeta(meta.title.orEmpty(), meta.artist.orEmpty().ifEmpty { "youtube.com" }, "")
+                }
+
+                override fun onPlay(session: org.mozilla.geckoview.GeckoSession, mediaSession: org.mozilla.geckoview.MediaSession) {
+                    geckoMedia = mediaSession
+                    setPlaying(true)
+                }
+
+                override fun onPause(session: org.mozilla.geckoview.GeckoSession, mediaSession: org.mozilla.geckoview.MediaSession) {
+                    geckoMedia = mediaSession
+                    setPlaying(false)
+                }
+
+                override fun onStop(session: org.mozilla.geckoview.GeckoSession, mediaSession: org.mozilla.geckoview.MediaSession) {
+                    setPlaying(false)
+                }
+
+                override fun onPositionState(
+                    session: org.mozilla.geckoview.GeckoSession,
+                    mediaSession: org.mozilla.geckoview.MediaSession,
+                    state: org.mozilla.geckoview.MediaSession.PositionState,
+                ) {
+                    geckoMedia = mediaSession
+                    val dur = if (state.duration.isFinite() && state.duration > 0) state.duration.toInt() else 0
+                    val pos = if (state.position.isFinite() && state.position >= 0) state.position.toInt() else 0
+                    val spd = if (state.playbackRate.isFinite() && state.playbackRate > 0) state.playbackRate.toFloat() else 1f
+                    setTime("youtube.com", pos, dur, spd)
+                }
+            }
+            gv.setSession(s)
+            geckoSession = s
+        }
+        webView?.visibility = View.GONE
+        gv.visibility = View.VISIBLE
+        session.setActive(true)
+        session.setFocused(true)
+        geckoActive = true
+        pageUrl = url
+        session.loadUri(url)
+        invalidate()
+    }
+
+    private fun playMedia() {
+        if (geckoActive) geckoMedia?.play() else js(JS_PLAY)
+    }
+
+    private fun pauseMedia() {
+        if (geckoActive) geckoMedia?.pause() else js(JS_PAUSE)
+    }
+
+    private fun toggleMedia() {
+        if (geckoActive) {
+            if (playing) geckoMedia?.pause() else geckoMedia?.play()
+        } else {
+            js(JS_TOGGLE)
+        }
+    }
+
+    private fun nextMedia() {
+        if (geckoActive) geckoMedia?.nextTrack() else js(JS_NEXT)
+    }
+
+    private fun previousMedia() {
+        if (geckoActive) geckoMedia?.previousTrack() else js(previousJs(hasPrevious))
+    }
+
+    private fun seekToMedia(seconds: Double) {
+        if (geckoActive) geckoMedia?.seekTo(seconds.coerceAtLeast(0.0), false) else js(jsSeekTo(seconds))
+    }
+
+    private fun seekByMedia(seconds: Int) {
+        if (geckoActive) {
+            val cur = if (positionMs != PlaybackState.PLAYBACK_POSITION_UNKNOWN) positionMs / 1000.0 else 0.0
+            geckoMedia?.seekTo((cur + seconds).coerceAtLeast(0.0), false)
+        } else {
+            js(jsSeekBy(seconds))
+        }
     }
 
     private var display: VirtualDisplay? = null
     private var displaySize: List<Int>? = null
     private var presentation: Presentation? = null
     private var webView: WebView? = null
+    private var geckoView: org.mozilla.geckoview.GeckoView? = null
+    private var geckoSession: org.mozilla.geckoview.GeckoSession? = null
+    private var geckoMedia: org.mozilla.geckoview.MediaSession? = null
+    private var geckoCanGoBack = false
+    private var geckoActive = false
+    private var geckoFullScreen = false
+    private var geckoDragDown = false
+    private var geckoDragTime = 0L
+    private var geckoDragX = 0f
+    private var geckoDragY = 0f
     private var root: FrameLayout? = null
     private var area: List<Int>? = null
     private var stable: List<Int>? = null
@@ -137,6 +291,10 @@ class PlayerScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
             captchaMode = false
             captchaPoint = null
         }
+        if (geckoDragDown) {
+            geckoDragTouch(MotionEvent.ACTION_UP)
+            geckoDragDown = false
+        }
         dragSeeking = null
         dragSumX = 0f
         dragSumY = 0f
@@ -185,10 +343,10 @@ class PlayerScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
     private val wheelTick = Runnable { wheel.tick() }
     private val wheel: WheelKeys = WheelKeys({ ui.postDelayed(wheelTick, it) }, { ui.removeCallbacks(wheelTick) }) {
         when (it) {
-            Wheel.NEXT -> js(JS_NEXT)
-            Wheel.PREVIOUS -> js(previousJs(hasPrevious))
-            Wheel.FORWARD -> js(jsSeekBy(10))
-            Wheel.BACK -> js(jsSeekBy(-10))
+            Wheel.NEXT -> nextMedia()
+            Wheel.PREVIOUS -> previousMedia()
+            Wheel.FORWARD -> seekByMedia(10)
+            Wheel.BACK -> seekByMedia(-10)
         }
     }
 
@@ -201,15 +359,15 @@ class PlayerScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
                 val long = k.flags and android.view.KeyEvent.FLAG_LONG_PRESS != 0
                 return wheel.key(down, k.keyCode, k.repeatCount, long) || super.onMediaButtonEvent(i)
             }
-            override fun onPlay() { js(JS_PLAY) }
-            override fun onPause() { js(JS_PAUSE) }
-            override fun onSkipToNext() { js(JS_NEXT) }
-            override fun onSkipToPrevious() { js(previousJs(hasPrevious)) }
-            override fun onSeekTo(pos: Long) { js(jsSeekTo(pos / 1000.0)) }
+            override fun onPlay() { playMedia() }
+            override fun onPause() { pauseMedia() }
+            override fun onSkipToNext() { nextMedia() }
+            override fun onSkipToPrevious() { previousMedia() }
+            override fun onSeekTo(pos: Long) { seekToMedia(pos / 1000.0) }
             override fun onCustomAction(action: String, extras: Bundle?) {
                 when (action) {
-                    REWIND -> js(jsSeekBy(-10))
-                    FORWARD -> js(jsSeekBy(10))
+                    REWIND -> seekByMedia(-10)
+                    FORWARD -> seekByMedia(10)
                 }
             }
         })
@@ -260,7 +418,9 @@ class PlayerScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
         if (wv != null) load(url) else sharedSession?.setPlaybackState(waitingForCar())
     }
 
-    fun reload() { webView?.reload() }
+    fun reload() {
+        if (geckoActive) geckoSession?.reload() else webView?.reload()
+    }
 
     fun applyPlayback() {
         js(JS_APPLY_QUALITY)
@@ -422,13 +582,7 @@ class PlayerScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
     private fun ActionStrip.Builder.add(a: Action) =
         addAction(if (pin) Action.Builder(a).setFlags(Action.FLAG_IS_PERSISTENT).build() else a)
 
-    private var noticeShown = false
-
     override fun onGetTemplate(): androidx.car.app.model.Template {
-        if (!noticeShown) {
-            noticeShown = true
-            ui.post { if (lifecycle.currentState.isAtLeast(Lifecycle.State.CREATED)) screenManager.push(CarNoticeScreen(carContext)) }
-        }
         val pinned = stripsPinned(onWatch, playing, carContext.carAppApiLevel)
         if (pinned != pin) { pin = pinned; fitToArea() }
         return NavigationTemplate.Builder()
@@ -436,7 +590,16 @@ class PlayerScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
             ActionStrip.Builder()
                 .add(Action.Builder().setIcon(icon(R.drawable.ic_arrow_back)).setOnClickListener {
                     stopEnd()
-                    exitFullscreen?.onCustomViewHidden() ?: webView?.goBack()
+                    if (geckoActive) {
+                        if (geckoFullScreen) geckoSession?.exitFullScreen()
+                        else if (geckoCanGoBack) geckoSession?.goBack()
+                        else {
+                            pageUrl = HOME_URL
+                            load(pageUrl)
+                        }
+                    } else {
+                        exitFullscreen?.onCustomViewHidden() ?: webView?.goBack()
+                    }
                 }.build())
                 .add(Action.Builder().setIcon(icon(R.drawable.ic_home)).setOnClickListener {
                     stopEnd()
@@ -446,7 +609,7 @@ class PlayerScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
                 .apply {
                     toggleShown = playing || onWatch
                     if (toggleShown)
-                        add(Action.Builder().setIcon(icon(if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow)).setOnClickListener { js(JS_TOGGLE) }.build())
+                        add(Action.Builder().setIcon(icon(if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow)).setOnClickListener { toggleMedia() }.build())
                 }
                 .build()
         )
@@ -463,21 +626,46 @@ class PlayerScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
         val size = listOf(container.width, container.height, container.dpi)
         if (display != null && size == displaySize) {
             display?.surface = surface
+            if (geckoActive) geckoSession?.setActive(true) else webView?.onResume()
             return
         }
         teardown()
         val dm = carContext.getSystemService(DisplayManager::class.java)
-        val vd = dm.createVirtualDisplay("youtube", container.width, container.height, container.dpi, surface, 0)
+        val vd = dm.createVirtualDisplay(
+            "youtube",
+            container.width,
+            container.height,
+            container.dpi,
+            surface,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION,
+        )
         display = vd
         displaySize = size
         presentation = Presentation(carContext, vd.display, android.R.style.Theme_DeviceDefault_NoActionBar).apply {
-            val frame = FrameLayout(context)
+            window?.setFlags(
+                android.view.WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                android.view.WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            )
+            val frame = FrameLayout(context).apply { setBackgroundColor(android.graphics.Color.BLACK) }
             val offline = offlineView(context, car = true)
             val wv = WebView(context).apply {
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.mediaPlaybackRequiresUserGesture = false
                 settings.textZoom = choice(carContext, TEXT_ZOOM).toInt()
+                CookieManager.getInstance().let { cm ->
+                    cm.setAcceptCookie(true)
+                    cm.setAcceptThirdPartyCookies(this, true)
+                }
+                addJavascriptInterface(object {
+                    @JavascriptInterface
+                    fun getHomePrefs(): String = prefs(carContext).getString("homeLayout", "") ?: ""
+
+                    @JavascriptInterface
+                    fun saveHomePrefs(json: String) {
+                        prefs(carContext).edit().putString("homeLayout", json).apply()
+                    }
+                }, "aavodHome")
                 baseUa = settings.userAgentString
                 settings.userAgentString = userAgentFor(pageUrl, baseUa)
                 addJavascriptInterface(object {
@@ -517,6 +705,10 @@ class PlayerScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
 
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                         val target = request.url.toString()
+                        if (request.isForMainFrame && isGeckoUrl(target)) {
+                            load(target)
+                            return true
+                        }
                         if (request.isForMainFrame && view.settings.userAgentString != userAgentFor(target, baseUa)) {
                             load(target)
                             return true
@@ -563,11 +755,17 @@ class PlayerScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
                         this, start, setOf("https://www.youtube.com", "https://m.youtube.com"),
                     )
                 }
-                loadUrl(pageUrl)
+                loadUrl(if (isGeckoUrl(pageUrl)) HOME_URL else pageUrl)
+            }
+            val gv = org.mozilla.geckoview.GeckoView(context).apply {
+                setViewBackend(org.mozilla.geckoview.GeckoView.BACKEND_TEXTURE_VIEW)
+                visibility = View.GONE
             }
             webView = wv
+            geckoView = gv
             root = frame
             frame.addView(wv)
+            frame.addView(gv)
             frame.addView(SkipBubble(context, ui).also { skip = it }.view)
             frame.addView(GestureHint(context, ui).also { hint = it }.view)
             frame.addView(offline)
@@ -579,6 +777,7 @@ class PlayerScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
             showNav()
             updateCover()
             fitToArea()
+            if (isGeckoUrl(pageUrl)) openInGecko(pageUrl)
             setContentView(frame)
             show()
         }
@@ -587,12 +786,24 @@ class PlayerScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
     override fun onSurfaceDestroyed(container: SurfaceContainer) {
         display?.surface = null
         stopEnd()
-        if (!flag(carContext, "background")) js(JS_PAUSE)
+        if (!flag(carContext, "background")) {
+            pauseMedia()
+            if (geckoActive) geckoSession?.setActive(false) else webView?.onPause()
+        }
     }
 
     private fun teardown() {
         client?.release()
         client = null
+        geckoView?.releaseSession()
+        geckoSession?.close()
+        geckoSession = null
+        geckoView = null
+        geckoMedia = null
+        geckoActive = false
+        geckoFullScreen = false
+        geckoCanGoBack = false
+        geckoDragDown = false
         webView?.destroy()
         presentation?.dismiss()
         display?.release()
@@ -623,7 +834,14 @@ class PlayerScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
         displaySize = null
         widest = null
         areaEverUp = false
+        lastBounds = null
+        lastChildCount = 0
     }
+
+    private var lastBounds: List<Int>? = null
+    private var lastChildCount = 0
+
+    private fun currentBounds(w: Int, h: Int) = webViewBounds(w, h, area ?: stable)
 
     override fun onStableAreaChanged(stableArea: android.graphics.Rect) {
         stable = stableArea.run { listOf(left, top, right, bottom) }
@@ -636,7 +854,7 @@ class PlayerScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
         widest = widerArea(widest, area)
         fitToArea()
         val now = SystemClock.uptimeMillis()
-        if (webViewBounds(w, h, area) != listOf(0, 0, w, h) && now - confirmAt > 2000) {
+        if (isSplitView(w, h, area) && now - confirmAt > 2000) {
             confirmAt = now
             android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                 if (lifecycle.currentState.isAtLeast(Lifecycle.State.CREATED)) invalidate()
@@ -649,8 +867,12 @@ class PlayerScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
         val (w, h) = displaySize ?: return
         val byArea = stripsShown(w, h, area, stable, widest)
         areaEverUp = areaEverUp || byArea
-        js(stripsJs(stripsUp(byArea, pin, areaEverUp, webViewBounds(w, h, area) == listOf(0, 0, w, h))))
-        val (l, t, r, b) = webViewBounds(w, h, area)
+        if (!geckoActive) js(stripsJs(stripsUp(byArea, pin, areaEverUp, !isSplitView(w, h, area))))
+        val bounds = currentBounds(w, h)
+        if (bounds == lastBounds && frame.childCount == lastChildCount) return
+        lastBounds = bounds
+        lastChildCount = frame.childCount
+        val (l, t, r, b) = bounds
         for (i in 0 until frame.childCount) {
             frame.getChildAt(i).layoutParams = FrameLayout.LayoutParams(r - l, b - t).apply {
                 leftMargin = l
@@ -662,7 +884,7 @@ class PlayerScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
     private fun geometry(then: (Geometry) -> Unit) {
         val wv = webView ?: return
         val (w, h) = displaySize ?: return
-        val (l, t) = webViewBounds(w, h, area)
+        val (l, t) = currentBounds(w, h)
         wv.evaluateJavascript(JS_GEOMETRY) {
             android.util.Log.d("AAVideoDrag", "geometry ${pageUrl.take(60)} -> $it")
             then(parseGeometry(it, wv.resources.displayMetrics.density, l, t))
@@ -679,7 +901,7 @@ class PlayerScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
             if (skip == 0) return@geometry
             js(jsSeekBy(skip))
             val (w, h) = displaySize ?: return@geometry
-            this.skip?.show(skip, webViewBounds(w, h, area), area) { carContext.getString(R.string.seek_seconds, it) }
+            this.skip?.show(skip, currentBounds(w, h), area ?: stable) { carContext.getString(R.string.seek_seconds, it) }
         }
     }
 
@@ -693,10 +915,32 @@ class PlayerScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
         hint?.dismiss()
     }
 
+    private fun geckoDragTouch(action: Int) {
+        val target = root ?: return
+        val e = MotionEvent.obtain(geckoDragTime, SystemClock.uptimeMillis(), action, geckoDragX, geckoDragY, 0)
+        target.dispatchTouchEvent(e)
+        e.recycle()
+    }
+
     override fun onScroll(distanceX: Float, distanceY: Float) {
         touched()
         ui.removeCallbacks(endDrag)
         ui.postDelayed(endDrag, 300)
+        if (geckoActive) {
+            val (w, h) = displaySize ?: return
+            val (l, t, r, b) = currentBounds(w, h)
+            if (!geckoDragDown) {
+                geckoDragTime = SystemClock.uptimeMillis()
+                geckoDragX = (l + r) / 2f
+                geckoDragY = (t + b) / 2f
+                geckoDragDown = true
+                geckoDragTouch(MotionEvent.ACTION_DOWN)
+            }
+            geckoDragX -= distanceX
+            geckoDragY -= distanceY
+            geckoDragTouch(MotionEvent.ACTION_MOVE)
+            return
+        }
         if (dragSeeking == null) {
             dragSeeking = dragSeeks(onWatch, durationMs, -distanceX, distanceY)
             android.util.Log.d("AAVideoDrag", "start onWatch=$onWatch durMs=$durationMs dx=$distanceX dy=$distanceY seeks=$dragSeeking ${pageUrl.take(40)}")
@@ -798,7 +1042,7 @@ class PlayerScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
 
     private fun showDrag() {
         val (w, h) = displaySize ?: return
-        val (l, _, r) = webViewBounds(w, h, area)
+        val (l, _, r) = currentBounds(w, h)
         dragTargetMs = dragTargetMs(dragStartMs, dragFingerX, (r - l).toFloat(), durationMs)
         if (nativeDown) moveNative()
     }
@@ -849,7 +1093,7 @@ class PlayerScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
     private fun askCaptcha() {
         val wv = webView ?: return
         val size = displaySize ?: return
-        val (l, t) = webViewBounds(size[0], size[1], area)
+        val (l, t) = currentBounds(size[0], size[1])
         val d = wv.resources.displayMetrics.density
         wv.evaluateJavascript(JS_CAPTCHA) { json ->
             if (!captchaMode) return@evaluateJavascript
@@ -872,7 +1116,7 @@ class PlayerScreen(ctx: CarContext) : Screen(ctx), SurfaceCallback {
         val wv = webView
         val size = displaySize
         if (wv != null && size != null && isPlutoUrl(pageUrl)) {
-            val (l, t) = webViewBounds(size[0], size[1], area)
+            val (l, t) = currentBounds(size[0], size[1])
             val d = wv.resources.displayMetrics.density
             wv.evaluateJavascript(jsClickAt(((x - l) / d).toInt(), ((y - t) / d).toInt())) { if (it != "true") tap(x, y) }
             return

@@ -125,14 +125,6 @@ class SignInScreen(ctx: CarContext) : Screen(ctx) {
         .build()
 }
 
-class CarNoticeScreen(ctx: CarContext) : Screen(ctx) {
-    override fun onGetTemplate() = MessageTemplate.Builder(carContext.getString(R.string.safety_car))
-        .setTitle(carContext.getString(R.string.safety_title))
-        .setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_smartphone)).build())
-        .addAction(Action.Builder().setTitle(carContext.getString(R.string.safety_accept)).setOnClickListener { screenManager.pop() }.build())
-        .build()
-}
-
 class SearchScreen(ctx: CarContext, private val onQuery: (String) -> Unit) : Screen(ctx) {
     private fun search(q: String) {
         val prefs = prefs(carContext)

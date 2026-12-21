@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
 
-internal const val AAAI_RELEASES = "https://github.com/pablosguajardo/AAAI/releases"
+internal const val KINGINSTALLER_PACKAGE = "com.example.kinginstaller"
 
 internal fun installWarning(installer: String?, updatedAt: Long, ignoredAt: Long, requester: String? = null) =
     (installer != "com.android.vending" || requester == SHELL_PACKAGE) && ignoredAt != updatedAt

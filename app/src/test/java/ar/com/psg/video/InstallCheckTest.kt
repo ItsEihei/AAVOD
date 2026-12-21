@@ -14,8 +14,8 @@ class InstallCheckTest {
     }
 
     @Test
-    fun `INST-02 the button goes to AAAI releases`() {
-        assertEquals("https://github.com/pablosguajardo/AAAI/releases", AAAI_RELEASES)
+    fun `INST-02 the button launches KingInstaller`() {
+        assertEquals("com.example.kinginstaller", KINGINSTALLER_PACKAGE)
     }
 
     @Test

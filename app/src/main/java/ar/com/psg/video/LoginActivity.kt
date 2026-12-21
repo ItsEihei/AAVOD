@@ -17,8 +17,6 @@ import java.net.URL
 import org.json.JSONObject
 import kotlin.concurrent.thread
 
-private const val RELEASES_API = "https://api.github.com/repos/pablosguajardo/AAVOD/releases/latest"
-
 internal fun isNewer(tag: String, current: String): Boolean {
     fun parts(v: String) = v.trim().trimStart('v', 'V').split('.').map { p -> p.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
     val a = parts(tag)
@@ -63,10 +61,93 @@ class LoginActivity : Activity() {
 
     private var client: OfflineRetry? = null
     private var web: WebView? = null
+    private var geckoView: org.mozilla.geckoview.GeckoView? = null
+    private var geckoSession: org.mozilla.geckoview.GeckoSession? = null
+    private var geckoCanGoBack = false
+    private var geckoActive = false
+    private var geckoFullScreen = false
+    private var barBoxView: FrameLayout? = null
     private var bar: RemoteBar? = null
     private var banner: View? = null
     private var installBanner: View? = null
     private val car by lazy { MediaController(this, mediaSession(this).sessionToken) }
+
+    private fun setGeckoFullScreen(full: Boolean) {
+        geckoFullScreen = full
+        val controller = androidx.core.view.WindowInsetsControllerCompat(window, window.decorView)
+        if (full) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            actionBar?.hide()
+            installBanner?.visibility = View.GONE
+            banner?.visibility = View.GONE
+            barBoxView?.visibility = View.GONE
+            controller.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        } else {
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            actionBar?.show()
+            controller.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            barBoxView?.visibility = View.VISIBLE
+            checkSignIn()
+        }
+    }
+
+    private fun openInGecko(url: String) {
+        val gv = geckoView ?: return
+        val desktop = runCatching { java.net.URI(url).host.orEmpty().lowercase().let { it == "netflix.com" || it.endsWith(".netflix.com") } }.getOrDefault(false)
+        val session = geckoSession ?: GeckoEngine.newSession(this, desktop = desktop).also { s ->
+            s.contentDelegate = object : org.mozilla.geckoview.GeckoSession.ContentDelegate {
+                override fun onFullScreen(session: org.mozilla.geckoview.GeckoSession, fullScreen: Boolean) {
+                    setGeckoFullScreen(fullScreen)
+                }
+            }
+            s.navigationDelegate = object : org.mozilla.geckoview.GeckoSession.NavigationDelegate {
+                override fun onCanGoBack(session: org.mozilla.geckoview.GeckoSession, canGoBack: Boolean) {
+                    geckoCanGoBack = canGoBack
+                }
+
+                override fun onLocationChange(
+                    session: org.mozilla.geckoview.GeckoSession,
+                    loc: String?,
+                    perms: MutableList<org.mozilla.geckoview.GeckoSession.PermissionDelegate.ContentPermission>,
+                    hasUserGesture: Boolean,
+                ) {
+                    barBoxView?.visibility = if (isCarSignIn(loc)) View.GONE else View.VISIBLE
+                    bar?.setOnHome(false)
+                    checkSignIn()
+                }
+            }
+            gv.setSession(s)
+            geckoSession = s
+        }
+        session.settings.userAgentMode =
+            if (desktop) org.mozilla.geckoview.GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
+            else org.mozilla.geckoview.GeckoSessionSettings.USER_AGENT_MODE_MOBILE
+        session.settings.viewportMode = org.mozilla.geckoview.GeckoSessionSettings.VIEWPORT_MODE_MOBILE
+        web?.onPause()
+        web?.visibility = View.GONE
+        gv.visibility = View.VISIBLE
+        session.setActive(true)
+        session.setFocused(true)
+        geckoActive = true
+        bar?.setOnHome(false)
+        session.loadUri(url)
+    }
+
+    private fun showHome() {
+        if (geckoFullScreen) {
+            geckoSession?.exitFullScreen()
+            setGeckoFullScreen(false)
+        }
+        geckoSession?.setActive(false)
+        geckoView?.visibility = View.GONE
+        web?.visibility = View.VISIBLE
+        web?.onResume()
+        geckoActive = false
+        barBoxView?.visibility = View.VISIBLE
+        bar?.setOnHome(true)
+        web?.loadUrl(HOME_URL)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -80,13 +161,24 @@ class LoginActivity : Activity() {
             setDisplayShowHomeEnabled(true)
         }
         val offline = offlineView(this)
-        val barBox = FrameLayout(this)
+        val barBox = FrameLayout(this).also { barBoxView = it }
         val retrying = object : OfflineRetry(this, offline) {
             override fun onLoaded(view: WebView) {
+                CookieManager.getInstance().flush()
                 checkSignIn()
             }
 
+            override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
+                val target = request.url.toString()
+                if (request.isForMainFrame && isGeckoUrl(target)) {
+                    openInGecko(target)
+                    return true
+                }
+                return super.shouldOverrideUrlLoading(view, request)
+            }
+
             override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                CookieManager.getInstance().flush()
                 barBox.visibility = if (isCarSignIn(url)) View.GONE else View.VISIBLE
                 bar?.setOnHome(url == null || url.startsWith(HOME_URL))
             }
@@ -98,11 +190,28 @@ class LoginActivity : Activity() {
                 settings.domStorageEnabled = true
                 settings.userAgentString = desktopUa(settings.userAgentString)
                 settings.mediaPlaybackRequiresUserGesture = true
+                CookieManager.getInstance().let { cm ->
+                    cm.setAcceptCookie(true)
+                    cm.setAcceptThirdPartyCookies(this, true)
+                }
+                addJavascriptInterface(object {
+                    @JavascriptInterface
+                    fun getHomePrefs(): String = prefs(this@LoginActivity).getString("homeLayout", "") ?: ""
+
+                    @JavascriptInterface
+                    fun saveHomePrefs(json: String) {
+                        prefs(this@LoginActivity).edit().putString("homeLayout", json).apply()
+                        runOnUiThread { carLink?.reload() }
+                    }
+                }, "aavodHome")
                 webChromeClient = object : android.webkit.WebChromeClient() {
                     override fun onPermissionRequest(request: android.webkit.PermissionRequest) = grantProtectedMedia(request)
                 }
                 webViewClient = retrying
                 loadUrl(HOME_URL)
+            })
+            addView(org.mozilla.geckoview.GeckoView(context).also { geckoView = it }.apply {
+                visibility = View.GONE
             })
             addView(offline)
         }
@@ -134,6 +243,7 @@ class LoginActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (geckoActive) geckoSession?.setActive(true) else web?.onResume()
         installBanner?.let { old ->
             val parent = old.parent as? android.view.ViewGroup ?: return@let
             val at = parent.indexOfChild(old)
@@ -167,8 +277,12 @@ class LoginActivity : Activity() {
                 setTextColor(context.barFgSoft())
             })
             addView(android.widget.Button(context, null, android.R.attr.borderlessButtonStyle).apply {
-                setText(R.string.install_open_aaai)
-                setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(AAAI_RELEASES))) }
+                setText(R.string.install_open_kinginstaller)
+                setOnClickListener {
+                    val launch = packageManager.getLaunchIntentForPackage(KINGINSTALLER_PACKAGE)
+                    if (launch != null) startActivity(launch)
+                    else android.widget.Toast.makeText(this@LoginActivity, "KingInstaller is not installed", android.widget.Toast.LENGTH_SHORT).show()
+                }
                 setPadding(0, 0, 0, 0)
                 minWidth = 0
                 minimumWidth = 0
@@ -207,7 +321,7 @@ class LoginActivity : Activity() {
         }, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
         addView(android.widget.Button(context, null, android.R.attr.borderlessButtonStyle).apply {
             setText(R.string.banner_signin)
-            setOnClickListener { web?.loadUrl(SIGN_IN_URL) }
+            setOnClickListener { openInGecko(SIGN_IN_URL) }
         })
         addView(android.widget.ImageButton(context).apply {
             setImageResource(R.drawable.ic_close)
@@ -253,34 +367,23 @@ class LoginActivity : Activity() {
             .show()
     }
 
-    private fun checkUpdate() = thread {
-        val release = runCatching {
-            JSONObject(URL(RELEASES_API).openStream().bufferedReader().use { it.readText() })
-        }.getOrNull() ?: return@thread
-        val tag = release.optString("tag_name")
-        val page = release.optString("html_url").takeIf { it.startsWith("https://github.com/") } ?: return@thread
-        val current = packageManager.getPackageInfo(packageName, 0).versionName ?: return@thread
-        if (!isNewer(tag, current) || prefs(this).getString("skippedUpdate", null) == tag) return@thread
-        runOnUiThread {
-            if (isFinishing || isDestroyed) return@runOnUiThread
-            android.app.AlertDialog.Builder(this)
-                .setTitle(getString(R.string.update_title, tag))
-                .setMessage(R.string.update_message)
-                .setPositiveButton(R.string.update_download) { _, _ -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page))) }
-                .setNegativeButton(R.string.update_skip) { _, _ -> prefs(this).edit().putString("skippedUpdate", tag).apply() }
-                .show()
-        }
-    }
+    private fun checkUpdate() = checkForSelfUpdate(this, manual = false)
 
     override fun onDestroy() {
         bar?.release()
         client?.release()
+        geckoView?.releaseSession()
+        geckoSession?.close()
+        geckoSession = null
+        geckoView = null
         web?.destroy()
         super.onDestroy()
     }
 
     override fun onPause() {
         super.onPause()
+        geckoSession?.setActive(false)
+        web?.onPause()
         CookieManager.getInstance().flush()
         carLink?.reload()
     }
@@ -300,8 +403,14 @@ class LoginActivity : Activity() {
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
-            MENU_BACK -> web?.takeIf { it.canGoBack() }?.goBack()
-            MENU_HOME -> web?.loadUrl(HOME_URL)
+            MENU_BACK -> if (geckoActive) {
+                if (geckoFullScreen) geckoSession?.exitFullScreen()
+                else if (geckoCanGoBack) geckoSession?.goBack()
+                else showHome()
+            } else {
+                web?.takeIf { it.canGoBack() }?.goBack()
+            }
+            MENU_HOME -> showHome()
             else -> startActivity(Intent(this, SettingsActivity::class.java))
         }
         return true
@@ -310,6 +419,12 @@ class LoginActivity : Activity() {
     private var lastBackAt = 0L
 
     private fun handleBack() {
+        if (geckoActive) {
+            if (geckoFullScreen) geckoSession?.exitFullScreen()
+            else if (geckoCanGoBack) geckoSession?.goBack()
+            else showHome()
+            return
+        }
         val w = web
         val url = w?.url.orEmpty()
         if (w != null && !url.startsWith(HOME_URL)) {

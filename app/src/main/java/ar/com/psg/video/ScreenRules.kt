@@ -6,7 +6,7 @@ internal fun mapStrip(onHome: Boolean) = listOfNotNull("settings".takeIf { onHom
 internal fun stripsPinned(onWatch: Boolean, playing: Boolean, carApi: Int) = carApi >= 4
 
 internal fun stripsShown(w: Int, h: Int, area: List<Int>?, stable: List<Int>?, widest: List<Int>?): Boolean {
-    if (area == null || stable == null || widest == null || webViewBounds(w, h, area) != listOf(0, 0, w, h)) return false
+    if (area == null || stable == null || widest == null || isSplitView(w, h, area)) return false
     val (l, t, r, b) = area
     val (sl, st, sr, sb) = stable
     return l >= sl && t >= st && r <= sr && b <= sb && span(area) < span(widest)

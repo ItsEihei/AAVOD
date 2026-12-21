@@ -85,6 +85,34 @@ class SettingsActivity : Activity() {
                     }
                 }
             }
+
+            val updatesCat = android.preference.PreferenceCategory(ctx).apply {
+                title = "Updates"
+                screen.addPreference(this)
+            }
+            updatesCat.addPreference(android.preference.EditTextPreference(ctx).apply {
+                key = PREF_UPDATE_REPO
+                title = "GitHub update repository"
+                dialogTitle = "GitHub repository (owner/repo)"
+                val currentRepo = updateRepo(ctx)
+                text = currentRepo
+                summary = currentRepo.ifBlank { "Disabled (leave blank to turn off)" }
+                setOnPreferenceChangeListener { pref, newVal ->
+                    val normalized = normalizeUpdateRepo(newVal as? String)
+                    setUpdateRepo(ctx, normalized)
+                    (pref as android.preference.EditTextPreference).text = normalized
+                    pref.summary = normalized.ifBlank { "Disabled (leave blank to turn off)" }
+                    false
+                }
+            })
+            updatesCat.addPreference(android.preference.Preference(ctx).apply {
+                title = "Check for updates now"
+                summary = "Downloads APK to Downloads for KingInstaller"
+                setOnPreferenceClickListener {
+                    checkForSelfUpdate(ctx, manual = true)
+                    true
+                }
+            })
         }
 
         override fun onResume() {

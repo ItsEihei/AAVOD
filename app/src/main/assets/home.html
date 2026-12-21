@@ -1,50 +1,251 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Video</title>
 <style>
-  :root { color-scheme: light dark; --bg: #fff; --fg: #111; --tile: #eceff1; --tile-active: #cfd8dc; }
+  :root {
+    color-scheme: light dark;
+    --bg: #fff; --fg: #111; --tile: #eceff1; --tile-active: #cfd8dc;
+    --btn-bg: rgba(0,0,0,0.08); --btn-fg: #111; --accent: #1a73e8;
+  }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #000; --fg: #fff; --tile: #1f1f1f; --tile-active: #333; }
+    :root {
+      --bg: #000; --fg: #fff; --tile: #1f1f1f; --tile-active: #333;
+      --btn-bg: rgba(255,255,255,0.14); --btn-fg: #fff; --accent: #8ab4f8;
+    }
   }
   html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: sans-serif; }
   body { padding: 16px; box-sizing: border-box; }
+  .toolbar {
+    display: flex; justify-content: flex-end; align-items: center; gap: 8px;
+    margin-bottom: 12px;
+  }
+  .toolbar .hint {
+    margin-right: auto; font-size: 13px; opacity: 0.7; display: none;
+  }
+  body.editing .toolbar .hint { display: inline; }
+  .toolbar button {
+    border: none; border-radius: 999px; padding: 8px 16px;
+    background: var(--btn-bg); color: var(--btn-fg);
+    font-size: 14px; font-weight: 600; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .toolbar button.primary { background: var(--accent); color: #000; }
+  .toolbar button.hidden { display: none; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; }
   a.tile {
     position: relative;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     min-height: 130px; padding: 12px; border-radius: 16px; background: var(--tile);
     color: var(--fg); text-decoration: none; -webkit-tap-highlight-color: transparent;
+    border: 2px solid transparent; box-sizing: border-box;
+    transition: opacity 0.15s, border-color 0.15s;
   }
   a.tile:active { background: var(--tile-active); }
-  a.tile img { width: 64px; height: 64px; border-radius: 12px; margin-bottom: 10px; }
-  a.tile span.name { font-size: 18px; font-weight: bold; text-align: center; }
-  .badge { position: absolute; top: 8px; right: 8px; font-size: 12px; font-weight: bold; line-height: 1; }
-  .badge.ok {
-    width: 22px; height: 22px; border-radius: 50%; background: #2e7d32; color: #fff;
-    display: flex; align-items: center; justify-content: center; font-size: 14px;
+  a.tile img { width: 64px; height: 64px; border-radius: 12px; margin-bottom: 10px; pointer-events: none; user-select: none; }
+  a.tile span.name { font-size: 18px; font-weight: bold; text-align: center; pointer-events: none; user-select: none; }
+
+  body:not(.editing) a.tile.is-hidden { display: none; }
+  body.editing a.tile {
+    touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab;
   }
-  .badge.beta { color: #ffd600; border: 1px solid #ffd600; border-radius: 6px; padding: 3px 6px; background: #000; }
+  body.editing a.tile.is-hidden { opacity: 0.4; border-style: dashed; border-color: var(--btn-fg); }
+  body.editing a.tile.dragging-slot {
+    opacity: 0.22; border-style: dashed; border-color: var(--accent);
+  }
+  .drag-ghost {
+    position: fixed; z-index: 9999; pointer-events: none; margin: 0;
+    transform: scale(1.06);
+    box-shadow: 0 14px 32px rgba(0,0,0,0.45);
+    border: 2px solid var(--accent) !important;
+    opacity: 0.96 !important;
+  }
+  .vis-btn {
+    display: none; margin-top: 10px;
+    border: none; border-radius: 999px; padding: 5px 14px;
+    background: var(--btn-bg); color: var(--btn-fg);
+    font-size: 12px; font-weight: 700; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body.editing .vis-btn { display: inline-block; }
 </style>
 </head>
 <body>
-<div class="grid">
-  <a class="tile" href="https://www.youtube.com/"><span class="badge ok">&#10003;</span><img src="icons/youtube.png" alt=""><span class="name">YouTube</span></a>
-  <a class="tile" href="https://www.netflix.com/"><span class="badge beta">ERROR</span><img src="icons/netflix.png" alt=""><span class="name">Netflix</span></a>
-  <a class="tile" href="https://www.disneyplus.com/"><span class="badge ok">&#10003;</span><img src="icons/disney.png" alt=""><span class="name">Disney+</span></a>
-  <a class="tile" href="https://www.primevideo.com/"><span class="badge beta">BETA</span><img src="icons/prime.png" alt=""><span class="name">Prime Video</span></a>
-  <a class="tile" href="https://www.hbomax.com/"><span class="badge beta">BETA</span><img src="icons/hbomax.png" alt=""><span class="name">HBO Max</span></a>
-  <a class="tile" href="https://www.paramountplus.com/"><span class="badge beta">BETA</span><img src="icons/paramount.png" alt=""><span class="name">Paramount+</span></a>
-  <a class="tile" href="https://www.directvgo.com/"><span class="badge beta">BETA</span><img src="icons/dtvgo.svg" alt=""><span class="name">DTV GO</span></a>
-  <a class="tile" href="https://www.tiktok.com/"><span class="badge ok">&#10003;</span><img src="icons/tiktok.svg" alt=""><span class="name">TikTok</span></a>
-  <a class="tile" href="https://www.instagram.com/reels/"><span class="badge ok">&#10003;</span><img src="icons/instagram.svg" alt=""><span class="name">Instagram</span></a>
-  <a class="tile" href="https://www.facebook.com/watch/"><span class="badge ok">&#10003;</span><img src="icons/facebook.svg" alt=""><span class="name">Facebook</span></a>
-  <a class="tile" href="https://pluto.tv/watch/live-tv/"><span class="badge ok">&#10003;</span><img src="icons/pluto.svg" alt=""><span class="name">Pluto TV</span></a>
-  <a class="tile" href="https://www.twitch.tv/"><span class="badge ok">&#10003;</span><img src="icons/twitch.svg" alt=""><span class="name">Twitch</span></a>
-  <a class="tile" href="https://tv.apple.com/"><span class="badge beta">BETA</span><img src="icons/appletv.svg" alt=""><span class="name">Apple TV+</span></a>
-  <a class="tile" href="https://web.flow.com.ar/"><span class="badge ok">&#10003;</span><img src="icons/flow.svg" alt=""><span class="name">Flow</span></a>
+<div class="toolbar">
+  <span class="hint">Drag apps to reorder</span>
+  <button id="resetBtn" class="hidden" type="button">Reset</button>
+  <button id="editBtn" type="button">Edit</button>
 </div>
+<div class="grid" id="grid">
+  <a class="tile" data-id="youtube" href="https://www.youtube.com/"><img src="icons/youtube.png" alt=""><span class="name">YouTube</span></a>
+  <a class="tile" data-id="netflix" href="https://www.netflix.com/"><img src="icons/netflix.png" alt=""><span class="name">Netflix</span></a>
+  <a class="tile" data-id="disney" href="https://www.disneyplus.com/"><img src="icons/disney.png" alt=""><span class="name">Disney+</span></a>
+  <a class="tile" data-id="prime" href="https://www.primevideo.com/"><img src="icons/prime.png" alt=""><span class="name">Prime Video</span></a>
+  <a class="tile" data-id="hbomax" href="https://www.hbomax.com/"><img src="icons/hbomax.png" alt=""><span class="name">HBO Max</span></a>
+  <a class="tile" data-id="paramount" href="https://www.paramountplus.com/"><img src="icons/paramount.png" alt=""><span class="name">Paramount+</span></a>
+  <a class="tile" data-id="dtvgo" href="https://www.directvgo.com/"><img src="icons/dtvgo.svg" alt=""><span class="name">DTV GO</span></a>
+  <a class="tile" data-id="tiktok" href="https://www.tiktok.com/"><img src="icons/tiktok.svg" alt=""><span class="name">TikTok</span></a>
+  <a class="tile" data-id="instagram" href="https://www.instagram.com/reels/"><img src="icons/instagram.svg" alt=""><span class="name">Instagram</span></a>
+  <a class="tile" data-id="facebook" href="https://www.facebook.com/watch/"><img src="icons/facebook.svg" alt=""><span class="name">Facebook</span></a>
+  <a class="tile" data-id="pluto" href="https://pluto.tv/watch/live-tv/"><img src="icons/pluto.svg" alt=""><span class="name">Pluto TV</span></a>
+  <a class="tile" data-id="twitch" href="https://www.twitch.tv/"><img src="icons/twitch.svg" alt=""><span class="name">Twitch</span></a>
+  <a class="tile" data-id="appletv" href="https://tv.apple.com/"><img src="icons/appletv.svg" alt=""><span class="name">Apple TV+</span></a>
+  <a class="tile" data-id="flow" href="https://web.flow.com.ar/"><img src="icons/flow.svg" alt=""><span class="name">Flow</span></a>
+  <a class="tile" data-id="waoo" href="https://www.waooplay.dk/"><img src="icons/waoo.svg" alt=""><span class="name">Waoo Play</span></a>
+  <a class="tile" data-id="crunchyroll" href="https://www.crunchyroll.com/"><img src="icons/crunchyroll.svg" alt=""><span class="name">Crunchyroll</span></a>
+</div>
+<script>
+(() => {
+  const grid = document.getElementById('grid');
+  const editBtn = document.getElementById('editBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const defaultOrder = [...grid.querySelectorAll('a.tile')].map(t => t.dataset.id);
+  let editing = false;
+  let drag = null;
+
+  function loadState() {
+    let raw = '';
+    try { if (window.aavodHome && aavodHome.getHomePrefs) raw = aavodHome.getHomePrefs() || ''; } catch (e) {}
+    if (!raw) { try { raw = localStorage.getItem('aavod_home_layout') || ''; } catch (e) {} }
+    try {
+      const parsed = JSON.parse(raw);
+      return {
+        order: Array.isArray(parsed.order) ? parsed.order : defaultOrder.slice(),
+        hidden: new Set(Array.isArray(parsed.hidden) ? parsed.hidden : []),
+      };
+    } catch (e) {
+      return { order: defaultOrder.slice(), hidden: new Set() };
+    }
+  }
+
+  let state = loadState();
+
+  function saveState() {
+    const json = JSON.stringify({ order: state.order, hidden: [...state.hidden] });
+    try { localStorage.setItem('aavod_home_layout', json); } catch (e) {}
+    try { if (window.aavodHome && aavodHome.saveHomePrefs) aavodHome.saveHomePrefs(json); } catch (e) {}
+  }
+
+  function ensureControls(tile) {
+    if (tile.querySelector('.vis-btn')) return;
+    const vis = document.createElement('button');
+    vis.type = 'button';
+    vis.className = 'vis-btn';
+    vis.addEventListener('pointerdown', e => e.stopPropagation());
+    vis.addEventListener('click', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      const id = tile.dataset.id;
+      if (state.hidden.has(id)) state.hidden.delete(id);
+      else state.hidden.add(id);
+      saveState();
+      render();
+    });
+    tile.appendChild(vis);
+  }
+
+  function render() {
+    const map = new Map([...grid.querySelectorAll('a.tile')].map(t => [t.dataset.id, t]));
+    const ordered = [];
+    for (const id of state.order) if (map.has(id) && !ordered.includes(id)) ordered.push(id);
+    for (const id of defaultOrder) if (map.has(id) && !ordered.includes(id)) ordered.push(id);
+    state.order = ordered;
+    for (const id of ordered) {
+      const tile = map.get(id);
+      ensureControls(tile);
+      const isHidden = state.hidden.has(id);
+      tile.classList.toggle('is-hidden', isHidden);
+      tile.querySelector('.vis-btn').textContent = isHidden ? 'Show' : 'Hide';
+      grid.appendChild(tile);
+    }
+    document.body.classList.toggle('editing', editing);
+    editBtn.textContent = editing ? 'Done' : 'Edit';
+    editBtn.classList.toggle('primary', editing);
+    resetBtn.classList.toggle('hidden', !editing);
+  }
+
+  function endDrag() {
+    if (!drag) return;
+    drag.ghost.remove();
+    drag.tile.classList.remove('dragging-slot');
+    if (drag.moved) saveState();
+    drag = null;
+  }
+
+  grid.addEventListener('pointerdown', e => {
+    if (!editing || e.button !== 0) return;
+    if (e.target.closest('.vis-btn')) return;
+    const tile = e.target.closest('a.tile');
+    if (!tile) return;
+    e.preventDefault();
+    const rect = tile.getBoundingClientRect();
+    const ghost = tile.cloneNode(true);
+    ghost.classList.add('drag-ghost');
+    ghost.style.left = rect.left + 'px';
+    ghost.style.top = rect.top + 'px';
+    ghost.style.width = rect.width + 'px';
+    ghost.style.height = rect.height + 'px';
+    document.body.appendChild(ghost);
+    tile.classList.add('dragging-slot');
+    tile.setPointerCapture(e.pointerId);
+    drag = {
+      id: tile.dataset.id,
+      tile,
+      ghost,
+      pointerId: e.pointerId,
+      offsetX: e.clientX - rect.left,
+      offsetY: e.clientY - rect.top,
+      moved: false,
+    };
+  });
+
+  grid.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    e.preventDefault();
+    drag.ghost.style.left = (e.clientX - drag.offsetX) + 'px';
+    drag.ghost.style.top = (e.clientY - drag.offsetY) + 'px';
+    const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('a.tile');
+    if (!over || over === drag.tile) return;
+    const targetId = over.dataset.id;
+    const from = state.order.indexOf(drag.id);
+    const to = state.order.indexOf(targetId);
+    if (from < 0 || to < 0 || from === to) return;
+    state.order.splice(from, 1);
+    state.order.splice(to, 0, drag.id);
+    drag.moved = true;
+    render();
+    drag.tile.classList.add('dragging-slot');
+  });
+
+  grid.addEventListener('pointerup', e => {
+    if (drag && e.pointerId === drag.pointerId) endDrag();
+  });
+
+  grid.addEventListener('pointercancel', e => {
+    if (drag && e.pointerId === drag.pointerId) endDrag();
+  });
+
+  grid.addEventListener('click', e => {
+    if (editing && e.target.closest('a.tile') && !e.target.closest('.vis-btn')) e.preventDefault();
+  });
+
+  editBtn.addEventListener('click', () => {
+    endDrag();
+    editing = !editing;
+    render();
+  });
+
+  resetBtn.addEventListener('click', () => {
+    endDrag();
+    state = { order: defaultOrder.slice(), hidden: new Set() };
+    saveState();
+    render();
+  });
+
+  render();
+})();
+</script>
 </body>
 </html>
